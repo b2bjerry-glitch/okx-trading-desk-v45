@@ -379,6 +379,14 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+@app.get("/favicon.ico")
+def favicon():
+    # 避免浏览器默认请求产生控制台 404；本系统无独立图标资源。
+    return Response(status_code=204)
+
+
+
+
 @app.get("/api/status")
 def api_status():
     now = now_shanghai()

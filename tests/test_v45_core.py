@@ -514,6 +514,16 @@ def test_migrate_with_sample_rows(tmp_path):
     assert trade["realized_net_r"] == 1.8
     assert trade["review_note"] == "旧单"
     assert watch["source_type"] == "LEGACY_V40"
+    # 币数量 0.05 BTC / ctVal 0.01 = 5 张；不可把币数量直接写入 *_contracts_sz
+    assert abs(float(trade["coin_qty"]) - 0.05) < 1e-12
+    assert abs(float(trade["ct_val"]) - 0.01) < 1e-12
+    assert abs(float(trade["contracts_sz"]) - 5.0) < 1e-12
+    assert abs(float(trade["main_contracts_sz"]) - 5.0) < 1e-12
+    assert abs(float(trade["runner_contracts_sz"]) - 0.0) < 1e-12
+    meta = json.loads(trade["entry_rationale_json"])
+    assert meta["legacy_v40"]["trade_class"] == "REVERSAL"
+    assert meta["legacy_v40"]["checklist_score"] == 8
+    assert meta["legacy_v40"]["allow_strong_trend_1r"] == 0
 
 
 def test_chinese_export(client):
@@ -828,3 +838,91 @@ def test_main_tp_moves_to_breakeven_and_live_confirm_403(client):
     assert move.status_code == 403
     detail = move.json()["detail"]
     assert ("live_confirm_symbol" in detail) or ("实盘" in detail)
+
+
+def test_okx_pos_side_modes(monkeypatch):
+    """下单/平仓必须按账户持仓模式自动填充 posSide，避免 51000。"""
+    import asyncio
+    from okx_client import OkxClient
+
+    client = OkxClient(mode="DEMO", api_key="k", secret_key="s", passphrase="p")
+    captured = {}
+
+    async def fake_mode(self):
+        return captured["mode"]
+
+    async def fake_private_request(self, method, path, body=None, *, symbol, live_confirm_symbol=None):
+        captured.setdefault("calls", []).append({"path": path, "body": dict(body or {})})
+        return {"code": "0", "data": [{"ordId": "1"}]}
+
+    monkeypatch.setattr(OkxClient, "get_position_mode", fake_mode)
+    monkeypatch.setattr(OkxClient, "_private_request", fake_private_request)
+
+    async def run_case(mode, expect_side):
+        captured.clear()
+        captured["mode"] = mode
+        captured["calls"] = []
+        await client.place_order_with_sl(
+            symbol="BTC-USDT-SWAP",
+            direction="LONG",
+            contracts_sz=4,
+            entry_price=None,
+            sl_price=99000,
+            leverage=5,
+        )
+        order = [c for c in captured["calls"] if c["path"] == "/api/v5/trade/order"][0]
+        if expect_side == "net":
+            assert "posSide" not in order["body"]
+        else:
+            assert order["body"]["posSide"] == expect_side
+        lev = [c for c in captured["calls"] if c["path"] == "/api/v5/account/set-leverage"][0]
+        if expect_side == "net":
+            assert "posSide" not in lev["body"]
+        else:
+            assert lev["body"]["posSide"] == expect_side
+        captured["calls"] = []
+        await client.close_position(
+            symbol="BTC-USDT-SWAP",
+            direction="LONG",
+            contracts_sz=4,
+        )
+        close = captured["calls"][0]
+        if expect_side == "net":
+            assert "posSide" not in close["body"]
+        else:
+            assert close["body"]["posSide"] == expect_side
+
+    asyncio.run(run_case("net_mode", "net"))
+    asyncio.run(run_case("long_short_mode", "long"))
+    assert OkxClient.resolve_pos_side("SHORT", "long_short_mode") == "short"
+    assert OkxClient.resolve_pos_side("SHORT", "net_mode") == "net"
+
+
+def test_standard_sizing_case_b1_b2():
+    live = {"ctVal": 0.01, "lotSz": 1, "minSz": 1, "tickSz": 0.1}
+    common = dict(
+        symbol="BTC-USDT-SWAP",
+        direction="LONG",
+        entry_price=100000,
+        sl_price=99000,
+        tp_price=101800,
+        equity_usdt=10000,
+        usd_cny_rate=7.25,
+        risk_mode="PERCENT",
+        risk_pct=0.005,
+        fee_rate_roundtrip=0.001,
+        live_spec=live,
+    )
+    b1 = compute_position_size(setup_type="SETUP_B1_WITH_BIAS", **common)
+    assert b1.contracts_sz == 4
+    assert abs(b1.coin_qty - 0.04) < 1e-12
+    assert abs(b1.notional_usdt - 4000) < 1e-9
+    assert b1.actual_risk_usdt <= 50
+    assert abs(b1.net_rr - 1.5454545454545454) < 1e-9
+    assert b1.rr_ok is False
+    assert b1.main_contracts_sz == 3
+    assert b1.runner_contracts_sz == 1
+    b2 = compute_position_size(setup_type="SETUP_B2_COUNTER_BIAS", **common)
+    assert b2.rr_ok is True
+    assert b2.main_contracts_sz == 4
+    assert b2.runner_contracts_sz == 0

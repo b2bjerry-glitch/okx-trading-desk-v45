@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from database import DB_PATH, init_db  # noqa: E402
-from risk_engine import normalize_setup, now_iso  # noqa: E402
+from risk_engine import SYMBOL_SPECS, normalize_setup, now_iso  # noqa: E402
 
 DEFAULT_SOURCE = Path("/workspace/okx-accept/trading_journal.db")
 BACKUP_DIR = ROOT / "backups"
@@ -44,6 +44,21 @@ def map_setup(setup: str | None) -> str:
     if setup == "OTHER":
         return "NON_STANDARD"
     return setup
+
+
+def legacy_ct_val(symbol: str | None) -> float:
+    spec = SYMBOL_SPECS.get(symbol or "") or SYMBOL_SPECS["BTC-USDT-SWAP"]
+    return float(spec["ctVal"])
+
+
+def coin_qty_to_contracts(coin_qty, ct_val: float) -> float | None:
+    """旧库 qty/main_qty/runner_qty 是币数量，新库 *_contracts_sz 是张数。"""
+    if coin_qty is None:
+        return None
+    if ct_val <= 0:
+        return None
+    return float(coin_qty) / float(ct_val)
+
 
 
 def backup_source(source: Path, backup_dir: Path) -> Path:
@@ -187,9 +202,40 @@ def migrate(source: Path, target: Path, backup_dir: Path) -> dict:
         trade_date = None
         if row["created_at"]:
             trade_date = str(row["created_at"])[:10]
-        rationale = None
+        ct_val = legacy_ct_val(row["symbol"])
+        coin_qty = float(row["qty"]) if row["qty"] is not None else None
+        contracts_sz = coin_qty_to_contracts(coin_qty, ct_val)
+        main_contracts = coin_qty_to_contracts(row["main_qty"], ct_val)
+        runner_contracts = coin_qty_to_contracts(row["runner_qty"], ct_val)
+        # 保留旧库独有字段，避免 trade_class / checklist_score / allow_strong_trend_1r 丢失
+        legacy_meta = {
+            "legacy_v40": {
+                "trade_class": row["trade_class"],
+                "checklist_score": row["checklist_score"],
+                "allow_strong_trend_1r": row["allow_strong_trend_1r"],
+                "qty_coin": row["qty"],
+                "main_qty_coin": row["main_qty"],
+                "runner_qty_coin": row["runner_qty"],
+            }
+        }
         if row["checklist_json"]:
-            rationale = row["checklist_json"]
+            try:
+                parsed = json.loads(row["checklist_json"])
+                if isinstance(parsed, dict):
+                    legacy_meta["checklist"] = parsed
+                else:
+                    legacy_meta["checklist_raw"] = row["checklist_json"]
+            except Exception:
+                legacy_meta["checklist_raw"] = row["checklist_json"]
+        rationale = json.dumps(legacy_meta, ensure_ascii=False)
+        summary_bits = []
+        if row["trade_class"]:
+            summary_bits.append(f"旧分类:{row['trade_class']}")
+        if row["checklist_score"] is not None:
+            summary_bits.append(f"旧清单分:{row['checklist_score']}")
+        if row["allow_strong_trend_1r"]:
+            summary_bits.append("旧强趋势1R放宽:是")
+        summary = "；".join(summary_bits) if summary_bits else None
         dst.execute(
             """
             INSERT INTO trade_ledger (
@@ -207,10 +253,10 @@ def migrate(source: Path, target: Path, backup_dir: Path) -> dict:
                 ?, ?, ?, ?, 'READ_ONLY', ?,
                 ?, ?, ?, ?,
                 ?, ?, ?, ?,
-                NULL, ?, ?, ?, NULL, NULL,
+                NULL, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, NULL,
                 ?, ?, ?, 0,
-                NULL, ?, 0,
+                ?, ?, 0,
                 ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?
@@ -232,14 +278,17 @@ def migrate(source: Path, target: Path, backup_dir: Path) -> dict:
                 row["tp_price"],
                 row["risk_amount_usdt"],
                 row["risk_amount_usdt"],
-                row["qty"],
+                coin_qty,
+                contracts_sz,
+                ct_val,
                 row["nominal_usdt"],
                 row["nominal_cny"],
                 row["max_safe_leverage"],
                 row["planned_rr"],
-                row["main_qty"],
-                row["runner_qty"],
+                main_contracts,
+                runner_contracts,
                 row["runner_be_price"],
+                summary,
                 rationale,
                 row["compliance_status"],
                 row["violation_reason"],
@@ -252,6 +301,11 @@ def migrate(source: Path, target: Path, backup_dir: Path) -> dict:
                 row["review_notes"],
             ),
         )
+
+    report["notes"].append(
+        "交易迁移：旧 qty/main_qty/runner_qty 为币数量，已按 SYMBOL_SPECS.ctVal 换算为 contracts_sz/main_contracts_sz/runner_contracts_sz；"
+        "trade_class/checklist_score/allow_strong_trend_1r 写入 entry_rationale_json.legacy_v40。"
+    )
 
     # keep autoincrement in sync
     max_id = dst.execute("SELECT COALESCE(MAX(id), 0) AS m FROM trade_ledger").fetchone()["m"]

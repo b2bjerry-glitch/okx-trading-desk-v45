@@ -245,6 +245,27 @@ class OkxClient:
         except Exception:
             return self._fallback_spec(symbol)
 
+
+    async def get_position_mode(self) -> str:
+        """读取账户持仓模式：net_mode（单向）或 long_short_mode（双向）。"""
+        data = await self._private_read("GET", "/api/v5/account/config")
+        rows = data.get("data") or []
+        if not rows:
+            raise OkxClientError("无法读取 OKX 账户持仓模式", 400)
+        mode = str(rows[0].get("posMode") or "net_mode").strip() or "net_mode"
+        if mode not in ("net_mode", "long_short_mode"):
+            # 兜底：未知值按单向处理，同时保留原始值便于排查
+            return mode
+        return mode
+
+    @staticmethod
+    def resolve_pos_side(direction: str, pos_mode: str) -> str:
+        """按账户持仓模式生成下单所需的 posSide，避免 51000。"""
+        mode = (pos_mode or "net_mode").strip()
+        if mode == "long_short_mode":
+            return "long" if str(direction).upper() == "LONG" else "short"
+        return "net"
+
     async def get_market_bundle(self, symbol: str) -> dict:
         ticker = await self.get_ticker(symbol)
         funding = await self.get_funding_rate(symbol)
@@ -311,12 +332,16 @@ class OkxClient:
         *,
         live_confirm_symbol: Optional[str] = None,
         mgn_mode: str = "isolated",
+        pos_side: Optional[str] = None,
     ) -> dict:
         body = {
             "instId": symbol,
             "lever": str(int(leverage)),
             "mgnMode": mgn_mode,
         }
+        # 双向持仓模式下设置杠杆必须带 posSide
+        if pos_side and pos_side != "net":
+            body["posSide"] = pos_side
         return await self._private_request(
             "POST",
             "/api/v5/account/set-leverage",
@@ -336,8 +361,16 @@ class OkxClient:
         order_type: str = "market",
         leverage: float = 5,
         live_confirm_symbol: Optional[str] = None,
+        pos_mode: Optional[str] = None,
     ) -> dict:
-        await self.set_leverage(symbol, leverage, live_confirm_symbol=live_confirm_symbol)
+        mode = pos_mode or await self.get_position_mode()
+        pos_side = self.resolve_pos_side(direction, mode)
+        await self.set_leverage(
+            symbol,
+            leverage,
+            live_confirm_symbol=live_confirm_symbol,
+            pos_side=pos_side,
+        )
         side = "buy" if direction.upper() == "LONG" else "sell"
         body: dict[str, Any] = {
             "instId": symbol,
@@ -353,6 +386,9 @@ class OkxClient:
                 }
             ],
         }
+        # 单向持仓不传 posSide；双向持仓必须传 long/short
+        if pos_side and pos_side != "net":
+            body["posSide"] = pos_side
         if order_type != "market" and entry_price is not None:
             body["px"] = str(entry_price)
         return await self._private_request(
@@ -392,7 +428,10 @@ class OkxClient:
         direction: str,
         contracts_sz: float,
         live_confirm_symbol: Optional[str] = None,
+        pos_mode: Optional[str] = None,
     ) -> dict:
+        mode = pos_mode or await self.get_position_mode()
+        pos_side = self.resolve_pos_side(direction, mode)
         side = "sell" if direction.upper() == "LONG" else "buy"
         body = {
             "instId": symbol,
@@ -402,6 +441,9 @@ class OkxClient:
             "sz": str(contracts_sz),
             "reduceOnly": True,
         }
+        # 单向持仓不传 posSide；双向持仓必须传 long/short
+        if pos_side and pos_side != "net":
+            body["posSide"] = pos_side
         return await self._private_request(
             "POST",
             "/api/v5/trade/order",
