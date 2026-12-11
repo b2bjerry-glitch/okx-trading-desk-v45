@@ -1,0 +1,25 @@
+{
+  "source": "/workspace/okx-accept/trading_journal.db",
+  "target": "/workspace/okx-v45/trading_journal.db",
+  "backup": "/workspace/okx-v45/backups/v40_trading_journal_20261211_114429.db",
+  "percent_conversion": "旧库 risk_pct / daily_loss_limit_pct / fee_roundtrip_pct / default_mmr_pct / main_split_pct 按百分数口径存储（例如 risk_pct=0.5 表示 0.5%）。迁移时统一除以 100 转为 V4.5 小数口径（0.005 / 0.03 / 0.001 / 0.0065 / 0.75）。",
+  "before": {
+    "account_config": 1,
+    "daily_checklists": 0,
+    "trade_ledger": 0,
+    "closed_sum_actual_r": 0.0
+  },
+  "after": {
+    "account_config": 1,
+    "daily_watch_logs": 0,
+    "trade_ledger": 0,
+    "closed_sum_realized_net_r": 0.0,
+    "observation_logs": 0,
+    "workflow_sessions": 0
+  },
+  "notes": [
+    "配置迁移：equity=10000.0, risk_pct 0.5% -> 0.005, daily_loss_limit 3.0% -> 0.03, fee 0.1% -> 0.001, mmr 0.65% -> 0.0065, main_split 75.0% -> 0.75, dst_mode=WINTER -> is_dst=0"
+  ],
+  "net_r_match": true,
+  "row_match": true
+}
