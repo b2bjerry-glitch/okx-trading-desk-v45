@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920" />
+  <title>OKX 交易纪律与仓位终端 V4.5</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            desk: "#0B0E11",
+            card: "#151A21",
+            panel: "#1C2330",
+            line: "#2A3444",
+            up: "#0ECB81",
+            down: "#F6465D",
+            warn: "#F0B90B",
+            accent: "#38BDF8",
+          },
+          fontSize: {
+            label: ["13px", "18px"],
+            body: ["14px", "20px"],
+            core: ["20px", "28px"],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { background: #0B0E11; }
+    body {
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      color: #E5E7EB;
+      min-width: 1280px;
+    }
+    .num, .tabular { font-variant-numeric: tabular-nums;
+    .text-core{font-size:18px;font-weight:700}
+    .text-down{color:#F6465D} font-feature-settings: "tnum" 1; }
+    .card { background: #151A21; border: 1px solid #2A3444; border-radius: 10px; }
+    .panel { background: #1C2330; border: 1px solid #2A3444; border-radius: 8px; }
+    .label { font-size: 13px; color: #9CA3AF; }
+    .core-num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid transparent; }
+    .badge-blue { background: rgba(56,189,248,.15); color: #38BDF8; border-color: rgba(56,189,248,.35); }
+    .badge-yellow { background: rgba(240,185,11,.15); color: #F0B90B; border-color: rgba(240,185,11,.35); }
+    .badge-red { background: rgba(246,70,93,.15); color: #F6465D; border-color: rgba(246,70,93,.35); }
+    .badge-green { background: rgba(14,203,129,.15); color: #0ECB81; border-color: rgba(14,203,129,.35); }
+    .badge-gray { background: rgba(156,163,175,.12); color: #D1D5DB; border-color: #2A3444; }
+    .nav-tab { padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; color: #9CA3AF; font-size: 14px; }
+    .nav-tab.active { background: #1C2330; color: #F9FAFB; border-color: #2A3444; }
+    .nav-tab:hover { color: #E5E7EB; }
+    .step-pill { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid #2A3444; background: #10151c; color: #6B7280; font-size: 13px; text-align: center; }
+    .step-pill.done { background: rgba(14,203,129,.12); border-color: rgba(14,203,129,.4); color: #0ECB81; cursor: pointer; }
+    .step-pill.current { background: rgba(56,189,248,.12); border-color: rgba(56,189,248,.45); color: #38BDF8; font-weight: 600; }
+    .step-pill.locked { opacity: .55; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; padding: 8px 14px; font-size: 14px; border: 1px solid #2A3444; background: #1C2330; color: #E5E7EB; }
+    .btn:hover { filter: brightness(1.08); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+    .btn-primary { background: #0E7490; border-color: #0891B2; color: #fff; }
+    .btn-danger { background: rgba(246,70,93,.15); border-color: rgba(246,70,93,.45); color: #F6465D; }
+    .btn-ghost { background: transparent; }
+    .btn-quiet { background: transparent; border: none; color: #9CA3AF; text-decoration: underline; padding: 4px 6px; font-size: 13px; }
+    input[type="text"], input[type="number"], input[type="date"], select, textarea {
+      width: 100%; background: #0B0E11; border: 1px solid #2A3444; border-radius: 8px;
+      padding: 8px 10px; color: #F3F4F6; font-size: 14px; font-variant-numeric: tabular-nums;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: #38BDF8; }
+    textarea { min-height: 72px; resize: vertical; }
+    .choice { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #2A3444; border-radius: 8px; background: #0B0E11; cursor: pointer; }
+    .choice.active { border-color: #38BDF8; background: rgba(56,189,248,.08); }
+    .choice.disabled { opacity: .4; cursor: not-allowed; text-decoration: line-through; }
+    .check-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid #2A3444; border-radius: 8px; background: #0B0E11; }
+    .progress-track { height: 8px; background: #0B0E11; border-radius: 999px; overflow: hidden; border: 1px solid #2A3444; }
+    .progress-fill { height: 100%; background: #F6465D; }
+    .progress-fill.ok { background: #0ECB81; }
+    .progress-fill.warn { background: #F0B90B; }
+    .toast-wrap { position: fixed; right: 20px; top: 20px; z-index: 80; display: flex; flex-direction: column; gap: 8px; }
+    .toast { min-width: 260px; max-width: 420px; padding: 10px 14px; border-radius: 8px; border: 1px solid #2A3444; background: #151A21; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+    .toast.ok { border-color: rgba(14,203,129,.5); }
+    .toast.err { border-color: rgba(246,70,93,.5); }
+    .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .modal { width: min(640px, 96vw); background: #151A21; border: 1px solid #2A3444; border-radius: 12px; padding: 18px; }
+    .table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .table th, .table td { border-bottom: 1px solid #2A3444; padding: 8px 10px; text-align: left; vertical-align: top; }
+    .table th { color: #9CA3AF; font-weight: 600; background: #10151c; position: sticky; top: 0; }
+    .scroll-y { overflow: auto; }
+    .copy-btn { font-size: 12px; padding: 2px 8px; }
+    #banner-lockout { display: none; }
+    #banner-lockout.show { display: block; }
+    .hidden { display: none !important; }
+
+    .text-up { color: #0ECB81 !important; }
+    .text-down { color: #F6465D !important; }
+    .text-warn { color: #F0B90B !important; }
+    .border-up { border-color: rgba(14,203,129,.45) !important; }
+    .border-down { border-color: rgba(246,70,93,.45) !important; }
+    .eq-canvas { width: 100%; height: 220px; background: #0B0E11; border: 1px solid #2A3444; border-radius: 8px; }
+  </style>
+</head>
+<body class="bg-desk text-gray-200">
+  <div id="toast-root" class="toast-wrap"></div>
+
+  <!-- 顶栏 -->
+  <header class="sticky top-0 z-40 border-b border-line bg-desk/95 backdrop-blur">
+    <div class="px-4 py-3 flex flex-wrap items-center gap-3 justify-between">
+      <div class="flex items-center gap-3 min-w-[260px]">
+        <div>
+          <div class="text-[15px] font-semibold text-white">OKX 交易纪律与仓位终端 V4.5</div>
+          <div class="label">看盘 · 开单 · 监控 · 复盘一体化</div>
+        </div>
+        <span id="mode-badge" class="badge badge-blue">只读预览模式</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-4 flex-1 justify-center">
+        <div>
+          <div class="label">账户净值</div>
+          <div class="num text-[15px] font-semibold" id="equity-display">—</div>
+        </div>
+        <div>
+          <div class="label">当日已实现盈亏</div>
+          <div class="num text-[15px] font-semibold" id="pnl-display">—</div>
+        </div>
+        <div class="min-w-[180px]">
+          <div class="label flex justify-between"><span>日熔断进度</span><span id="breaker-pct" class="num">0%</span></div>
+          <div class="progress-track mt-1"><div id="breaker-bar" class="progress-fill ok" style="width:0%"></div></div>
+        </div>
+        <div>
+          <div class="label">上海时间 (UTC+8)</div>
+          <div class="num text-[15px] font-semibold" id="clock-display">—</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="session-badge" class="badge badge-gray">—</span>
+          <span id="dst-badge" class="badge badge-gray">冬令时</span>
+        </div>
+        <button id="obs-capsule" class="badge badge-blue cursor-pointer" type="button">观察单：0 笔</button>
+      </div>
+
+      <nav class="flex flex-wrap gap-1">
+        <button class="nav-tab active" data-tab="workflow" type="button">看盘与开单流水线</button>
+        <button class="nav-tab" data-tab="positions" type="button">实时持仓与交易台账</button>
+        <button class="nav-tab" data-tab="observations" type="button">观察单与 30 日盘前日志</button>
+        <button class="nav-tab" data-tab="analytics" type="button">50 笔统计与全局配置</button>
+      </nav>
+    </div>
+    <div id="banner-lockout" class="bg-down/20 border-t border-down text-down px-4 py-2 text-body">
+      <span id="banner-text">风控警示</span>
+    </div>
+  </header>
+
+  <main class="px-4 py-4 max-w-[1600px] mx-auto">
+    <!-- 标签 1 -->
+    <section id="tab-workflow" class="space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex gap-2 flex-1" id="step-progress"></div>
+        <button id="btn-reset-workflow" class="btn" type="button">重置开始新标的</button>
+      </div>
+
+      <!-- Step 1 -->
+      <div id="panel-step-1" class="space-y-3">
+        <div class="card p-4 flex flex-wrap items-center gap-3 justify-between">
+          <div class="flex flex-wrap gap-2" id="symbol-switcher"></div>
+          <div class="flex items-center gap-3">
+            <div class="label">行情摘要：<span id="market-summary" class="text-gray-200 num">尚未同步</span></div>
+            <button id="btn-sync-market" class="btn btn-primary" type="button">同步 OKX 实时行情与费率</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <div class="space-y-3">
+            <div class="card p-4 space-y-3">
+              <div class="font-semibold text-white">【1D 日线与宏观风险】</div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <div class="label mb-1">交易日（上海）</div>
+                  <input id="s1-trade-date" type="date" />
+                </div>
+                <div>
+                  <div class="label mb-1">盘前净值校准 (USDT)</div>
+                  <input id="s1-equity" type="number" step="0.01" />
+                </div>
+              </div>
+              <div>
+                <div class="label mb-1">1D 关键位 / 未补缺口记录</div>
+                <textarea id="s1-d1-levels" placeholder="例如：前日高、缺口上下沿、周线支撑"></textarea>
+              </div>
+              <label class="choice" id="s1-macro-wrap">
+                <input id="s1-macro" type="checkbox" />
+                <span>宏观高危事件开关（CPI / 非农 / 利率决议前后 30 分钟）</span>
+              </label>
+              <div>
+                <div class="label mb-1">宏观事件备注</div>
+                <input id="s1-macro-note" type="text" placeholder="填写事件名称与窗口" />
+              </div>
+            </div>
+            <div class="card p-4 space-y-3">
+              <div class="font-semibold text-white">【4H 市场背景与舞台定位】</div>
+              <div class="label">4H 市场周期</div>
+              <div class="grid grid-cols-2 gap-2" id="s1-h4-cycle"></div>
+              <div class="label mt-2">4H 趋势方向</div>
+              <div class="grid grid-cols-3 gap-2" id="s1-h4-bias"></div>
+              <div class="grid grid-cols-3 gap-3 mt-2">
+                <div>
+                  <div class="label mb-1">控制点 (POC)</div>
+                  <input id="s1-poc" type="number" step="any" />
+                </div>
+                <div>
+                  <div class="label mb-1">筹码密集峰 (HVN)</div>
+                  <input id="s1-hvn" type="text" placeholder="可填多个价位，逗号分隔" />
+                </div>
+                <div>
+                  <div class="label mb-1">筹码真空带 (LVN)</div>
+                  <input id="s1-lvn" type="text" placeholder="可填多个价位，逗号分隔" />
+                </div>
+              </div>
+              <label class="choice" id="s1-watchzone-wrap">
+                <input id="s1-watchzone" type="checkbox" />
+                <span>当前价格已进入观察区（非震荡中区、非控制点 (POC) 粘合带）</span>
+              </label>
+            </div>
+          </div>
+          <div class="space-y-3">
+            <div class="card p-4 space-y-3 h-full">
+              <div class="font-semibold text-white">【1H 资金流与看盘结论】</div>
+              <div>
+                <div class="label mb-1">1H 缺口状态</div>
+                <input id="s1-h1-gap" type="text" placeholder="例如：上缺口未补 / 无缺口" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <div class="label mb-1">1H 持仓量 (OI) 趋势</div>
+                  <select id="s1-oi-trend">
+                    <option value="">未选择</option>
+                    <option value="UP">上升</option>
+                    <option value="DOWN">下降</option>
+                    <option value="FLAT">持平</option>
+                  </select>
+                </div>
+                <div>
+                  <div class="label mb-1">主动买卖净差 (CVD) 状态</div>
+                  <select id="s1-cvd">
+                    <option value="">未选择</option>
+                    <option value="ALIGNED">同向同步</option>
+                    <option value="DIVERGENCE">背离</option>
+                    <option value="NEUTRAL">中性</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <div class="label mb-1">看盘定调笔记</div>
+                <textarea id="s1-note" placeholder="写下今日定调、关注区与不做的原因"></textarea>
+              </div>
+              <div class="panel p-3">
+                <div class="font-semibold mb-2">当前流程风控检查摘要</div>
+                <div id="s1-risk-summary" class="text-body text-gray-300 space-y-1">加载中…</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <button class="btn" type="button" data-obs-stage="STEP1_WATCH">条件不符 · 存为观察单</button>
+          <button id="btn-step1-next" class="btn btn-primary" type="button">保存看盘记录 → 进入开单理由门禁</button>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div id="panel-step-2" class="space-y-3 hidden">
+        <div id="s2-context" class="card p-3 text-body text-gray-300"></div>
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-3">
+          <div class="card p-4 space-y-3 xl:col-span-2">
+            <div class="font-semibold text-white">剧本与方向</div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2" id="s2-setups"></div>
+            <label class="choice" id="s2-relax-wrap">
+              <input id="s2-relax" type="checkbox" />
+              <span>剧本 A · 极强单边放宽至 1.0R</span>
+            </label>
+            <div class="grid grid-cols-2 gap-2" id="s2-direction"></div>
+            <div id="s2-gates" class="space-y-3"></div>
+            <label class="choice">
+              <input id="s2-clx" type="checkbox" />
+              <span>高胜率加分项（非必勾）：触发高潮量 (CLX) 信号：单根量能 ≥2.5×VMA20 且影线占比 ≥45%</span>
+            </label>
+          </div>
+          <div class="card p-4 space-y-3">
+            <div class="font-semibold text-white">开单理由完整度</div>
+            <div id="s2-progress" class="core-num text-accent">已通过 0 / 0 项</div>
+            <div class="label">开单理由摘要（实时预览）</div>
+            <div id="s2-summary" class="panel p-3 text-body min-h-[160px]">尚未勾选</div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <button class="btn" type="button" data-obs-stage="STEP2_GATE">门禁未过 · 存为观察单</button>
+          <button id="btn-violation" class="btn-quiet" type="button">仍要强行记录（违规报备通道）</button>
+          <button id="btn-step2-next" class="btn btn-primary" type="button" disabled>理由核对完毕 → 进入下单点与算仓</button>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div id="panel-step-3" class="space-y-3 hidden">
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <div class="card p-4 space-y-3">
+            <div class="font-semibold text-white">下单点确认</div>
+            <div class="label">下单方式</div>
+            <div class="grid grid-cols-2 gap-2" id="s3-order-type"></div>
+            <div class="label mt-1">15 分钟止损锚点</div>
+            <div class="grid grid-cols-1 gap-2" id="s3-sl-anchor"></div>
+            <div class="label mt-1">风险模式</div>
+            <div class="grid grid-cols-2 gap-2" id="s3-risk-mode"></div>
+            <div>
+              <div class="label mb-1" id="s3-risk-value-label">风险值</div>
+              <input id="s3-risk-value" type="number" step="any" />
+            </div>
+            <div class="grid grid-cols-1 gap-3">
+              <div>
+                <div class="label mb-1 flex justify-between"><span>计划入场价</span><button id="btn-fill-last" class="btn copy-btn" type="button">填入最新价</button></div>
+                <input id="s3-entry" type="number" step="any" />
+              </div>
+              <div>
+                <div class="label mb-1">15 分钟逻辑止损价</div>
+                <input id="s3-sl" type="number" step="any" />
+              </div>
+              <div>
+                <div class="label mb-1">内侧抢跑止盈价</div>
+                <input id="s3-tp" type="number" step="any" />
+                <div id="s3-level-hint" class="label mt-2"></div>
+                <div id="s3-b2-hint" class="text-down text-body mt-2 hidden">必须填写中轨 20 均线或控制点 (POC) 内侧抢跑位，100% 全平不留支线</div>
+              </div>
+            </div>
+          </div>
+          <div class="card p-4 space-y-3">
+            <div class="font-semibold text-white">实时算仓预览</div>
+            <div id="s3-preview" class="space-y-3 text-body text-gray-300">填写价位后自动计算</div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <button class="btn" type="button" data-obs-stage="STEP3_CALC">点位/盈亏比不符 · 存为观察单</button>
+          <button id="btn-step3-next" class="btn btn-primary" type="button" disabled>锁定下单参数 → 进入执行确认</button>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div id="panel-step-4" class="space-y-3 hidden">
+        <div class="card p-4 space-y-3">
+          <div class="font-semibold text-white">交易指令速抄卡</div>
+          <div id="s4-card" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+        <div class="flex items-center justify-end gap-3">
+          <button id="btn-step4-exec" class="btn btn-primary" type="button">登记为手动开仓单并进入持仓监控</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 标签 2 -->
+    <section id="tab-positions" class="space-y-4 hidden">
+      <div class="card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="font-semibold text-white">活跃持仓</div>
+          <div class="flex items-center gap-2">
+            <span id="positions-poll-hint" class="label">停留本页且有持仓时每 5 秒自动刷新</span>
+            <button id="btn-refresh-positions" class="btn" type="button">刷新持仓</button>
+          </div>
+        </div>
+        <div id="positions-live" class="space-y-3"></div>
+      </div>
+      <div class="card p-4">
+        <div class="font-semibold text-white mb-2">OKX 实盘只读稽核</div>
+        <div class="label mb-3">仅读取账户与持仓，不会发单、改单或平仓。未配置密钥时返回中文提示且不改净值。</div>
+        <div class="flex flex-wrap gap-2 mb-3">
+          <button id="btn-audit-equity" class="btn" type="button">校准净值</button>
+          <button id="btn-audit-positions" class="btn" type="button">核查交易所野单与强平价</button>
+        </div>
+        <div id="audit-result" class="panel p-3 text-body space-y-2">
+          <div class="label">尚未执行稽核</div>
+        </div>
+      </div>
+      <div class="card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div class="font-semibold text-white">历史交易台账</div>
+          <div class="flex gap-2">
+            <button id="btn-export-csv" class="btn" type="button">导出中文 CSV</button>
+            <button id="btn-export-xlsx" class="btn" type="button">导出中文 Excel</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3" id="trade-filters"></div>
+        <div class="scroll-y max-h-[420px]">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>编号</th><th>时间</th><th>标的</th><th>方向</th><th>剧本</th><th>时段</th>
+                <th>合规</th><th>高潮量 (CLX)</th><th>净盈亏比</th><th>已实现净 R</th><th>开单理由摘要</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="trades-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 标签 3 -->
+    <section id="tab-observations" class="space-y-4 hidden">
+      <div class="flex gap-2">
+        <button class="nav-tab active" data-obs-sub="obs" type="button">观察单存档库</button>
+        <button class="nav-tab" data-obs-sub="watch" type="button">每日盘前与看盘记录（近 30 日）</button>
+      </div>
+      <div id="obs-panel" class="card p-4 space-y-3">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2" id="obs-filters"></div>
+        <div id="obs-list" class="space-y-3"></div>
+      </div>
+      <div id="watch-panel" class="card p-4 space-y-3 hidden">
+        <div class="flex justify-between items-center">
+          <div class="font-semibold text-white">近 30 日看盘 / 盘前记录</div>
+          <button id="btn-add-watch" class="btn" type="button">补录当日盘前笔记</button>
+        </div>
+        <div id="watch-list" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- 标签 4 -->
+    <section id="tab-analytics" class="space-y-4 hidden">
+      <div class="card p-4 space-y-4">
+        <div class="font-semibold text-white">50 笔磨合进度与核心指标</div>
+        <div id="analytics-progress"></div>
+        <div id="analytics-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3"></div>
+        <div>
+          <div class="label mb-2">累计净 R 权益曲线</div>
+          <canvas id="equity-canvas" class="eq-canvas" width="1200" height="220"></canvas>
+        </div>
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <div>
+            <div class="font-semibold mb-2">剧本 B1 与 B2 剪枝对照</div>
+            <div id="analytics-b1b2" class="scroll-y"></div>
+          </div>
+          <div>
+            <div class="font-semibold mb-2">高潮量 (CLX) 加分胜率对照</div>
+            <div id="analytics-clx" class="scroll-y"></div>
+          </div>
+        </div>
+        <div>
+          <div class="font-semibold mb-2">四维拆解（剧本 / 时段 / 方向 / 离场触发）</div>
+          <div id="analytics-dims" class="space-y-3"></div>
+        </div>
+      </div>
+      <div class="card p-4 space-y-3">
+        <div class="font-semibold text-white">全局配置</div>
+        <div id="config-form" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+        <div id="config-keys" class="panel p-3 text-body"></div>
+        <div class="flex justify-end">
+          <button id="btn-save-config" class="btn btn-primary" type="button">保存配置</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 通用弹窗容器 -->
+  <div id="modal-root" class="hidden"></div>
+
+  <script src="/static/js/cn_map.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
